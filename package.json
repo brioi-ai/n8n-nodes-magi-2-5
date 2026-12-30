@@ -1,0 +1,44 @@
+{
+  "name": "n8n-nodes-magi-2-5",
+  "version": "1.0.0",
+  "description": "n8n community node & batch workflow templates for Sand AI MAGI-2.5 1080p native-audio video generation (up to 70 multimodal refs) via Brioi.",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "magi-2.5",
+    "sand-ai",
+    "ai-video",
+    "video-generation",
+    "brioi"
+  ],
+  "license": "MIT",
+  "homepage": "https://brioi.com/en/integrations/magi-2-5-n8n/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/brioi-ai/n8n-nodes-magi-2-5.git"
+  },
+  "type": "module",
+  "main": "nodes/Magi25/Magi25.node.mjs",
+  "files": [
+    "credentials",
+    "nodes",
+    "workflows",
+    "README.md",
+    "LICENSE"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "credentials/BrioiApi.credentials.mjs"
+    ],
+    "nodes": [
+      "nodes/Magi25/Magi25.node.mjs"
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

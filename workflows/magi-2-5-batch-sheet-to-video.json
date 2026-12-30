@@ -1,0 +1,144 @@
+{
+  "name": "Brioi MAGI-2.5 Batch Sheet-to-Video (1080p Native Audio)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shots = items.length && items[0].json.prompt ? items.map(i => i.json) : [\n  {\n    shot_id: 'EP01-S01',\n    prompt: 'Using @图片1 as lead character in a rain-lit neon alley following @视频1 camera orbit, crisp footsteps and rain ambience',\n    duration: 5,\n    aspect_ratio: '16:9',\n    ref_images: 'https://example.com/character.png',\n    ref_videos: 'https://example.com/camera-ref-30s.mp4',\n    ref_audios: ''\n  }\n];\n\nreturn shots.map((row) => {\n  const split = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);\n  const images = split(row.ref_images).map(url => {\n    if (url.toLowerCase().split('?')[0].endsWith('.gif')) throw new Error('MAGI-2.5 rejects GIF images: ' + url);\n    return { type: 'image', url };\n  });\n  const videos = split(row.ref_videos).map(url => ({ type: 'video', url }));\n  const audios = split(row.ref_audios).map(url => ({ type: 'audio', url }));\n  const ref = [...images, ...videos, ...audios];\n  if (images.length > 50 || videos.length > 10 || audios.length > 10 || ref.length > 70) {\n    throw new Error('MAGI-2.5 ref limit exceeded (max 50 img / 10 vid / 10 audio / 70 total)');\n  }\n  const duration = Math.max(4, Math.min(30, Number(row.duration || 5)));\n  const hasVideo = videos.length > 0;\n  return {\n    json: {\n      shot_id: row.shot_id || 'SHOT',\n      payload: {\n        model: 'magi-2.5',\n        prompt: row.prompt,\n        duration,\n        aspect_ratio: row.aspect_ratio || '16:9',\n        ...(ref.length ? { ref } : {})\n      },\n      estimated_usd: Number((duration * 0.0735 * (hasVideo ? 1.6 : 1)).toFixed(4))\n    }\n  };\n});"
+      },
+      "id": "preflight-build",
+      "name": "Build Payload & Preflight Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vip.brioi.com/v1/videos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.BRIOI_API_KEY}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "submit-magi25",
+      "name": "Submit MAGI-2.5 Job (No Auto-Retry)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "wait-20s",
+      "name": "Wait 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://vip.brioi.com/v1/videos/{{ $json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.BRIOI_API_KEY}}" }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "poll-status",
+      "name": "Poll MAGI-2.5 Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equals",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "id": "check-completed",
+      "name": "Is Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1380, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.metadata.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "download-mp4",
+      "name": "Download 1080p MP4 Immediately",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1620, 220]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Build Payload & Preflight Check", "type": "main", "index": 0 }]]
+    },
+    "Build Payload & Preflight Check": {
+      "main": [[{ "node": "Submit MAGI-2.5 Job (No Auto-Retry)", "type": "main", "index": 0 }]]
+    },
+    "Submit MAGI-2.5 Job (No Auto-Retry)": {
+      "main": [[{ "node": "Wait 20s", "type": "main", "index": 0 }]]
+    },
+    "Wait 20s": {
+      "main": [[{ "node": "Poll MAGI-2.5 Task", "type": "main", "index": 0 }]]
+    },
+    "Poll MAGI-2.5 Task": {
+      "main": [[{ "node": "Is Completed?", "type": "main", "index": 0 }]]
+    },
+    "Is Completed?": {
+      "main": [
+        [{ "node": "Download 1080p MP4 Immediately", "type": "main", "index": 0 }],
+        [{ "node": "Wait 20s", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "source": "https://github.com/brioi-ai/n8n-nodes-magi-2-5",
+    "calculator": "https://brioi.com/en/tools/magi-2-5-cost-calculator/"
+  }
+}
